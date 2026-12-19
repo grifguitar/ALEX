@@ -623,11 +623,15 @@ class Alex {
     if (node == nullptr) {
       return;
     } else if (node->is_leaf_) {
-      data_node_allocator().destroy(static_cast<data_node_type*>(node));
-      data_node_allocator().deallocate(static_cast<data_node_type*>(node), 1);
+      auto* leaf = static_cast<data_node_type*>(node);
+      auto alloc = data_node_allocator();
+      std::allocator_traits<decltype(alloc)>::destroy(alloc, leaf);
+      alloc.deallocate(leaf, 1);
     } else {
-      model_node_allocator().destroy(static_cast<model_node_type*>(node));
-      model_node_allocator().deallocate(static_cast<model_node_type*>(node), 1);
+      auto* model = static_cast<model_node_type*>(node);
+      auto alloc = model_node_allocator();
+      std::allocator_traits<decltype(alloc)>::destroy(alloc, model);
+      alloc.deallocate(model, 1);
     }
   }
 

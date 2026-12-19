@@ -5,9 +5,43 @@
 
 #include "alex.h"
 
+#include <cstring>
+
 using namespace alex;
 
 TEST_SUITE("Alex") {
+
+template <class T>
+struct ClearingAllocator : std::allocator<T> {
+  ClearingAllocator() = default;
+  template <class U>
+  ClearingAllocator(const ClearingAllocator<U>&) noexcept {}
+
+  template <class U>
+  struct rebind {
+    using other = ClearingAllocator<U>;
+  };
+
+  void destroy(T* node) {
+    void* storage = node;
+    node->~T();
+    std::memset(storage, 0, sizeof(T));
+  }
+};
+
+TEST_CASE("TestNodeDestruction") {
+  using Tree = Alex<int, int, AlexCompare,
+                    ClearingAllocator<std::pair<int, int>>, false>;
+  {
+    Tree empty;
+    CHECK(empty.empty());
+  }
+
+  Tree loaded;
+  const Tree::V entries[] = {{1, 10}, {3, 30}};
+  loaded.bulk_load(entries, 2);
+  CHECK_EQ(loaded.size(), 2u);
+}
 
 TEST_CASE("TestBulkLoad") {
   Alex<int, int> index;
