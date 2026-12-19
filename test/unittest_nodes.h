@@ -11,6 +11,25 @@ TEST_SUITE("DataNode") {
 
 /************************* Tests for Data Node *****************************/
 
+TEST_CASE("TestBitmapCounts") {
+  CHECK_EQ(count_ones(0), 0);
+  CHECK_EQ(count_leading_zeros(0), 64);
+  CHECK_EQ(count_trailing_zeros(0), 64);
+  CHECK_EQ(count_ones(UINT64_MAX), 64);
+  CHECK_EQ(count_leading_zeros(UINT64_MAX), 0);
+  CHECK_EQ(count_trailing_zeros(UINT64_MAX), 0);
+  CHECK_EQ(count_ones(0xf0), 4);
+  CHECK_EQ(count_leading_zeros(0xf0), 56);
+  CHECK_EQ(count_trailing_zeros(0xf0), 4);
+
+  for (int i = 0; i < 64; ++i) {
+    const uint64_t bit = uint64_t{1} << i;
+    CHECK_EQ(count_ones(bit), 1);
+    CHECK_EQ(count_leading_zeros(bit), 63 - i);
+    CHECK_EQ(count_trailing_zeros(bit), i);
+  }
+}
+
 TEST_CASE("TestBinarySearch") {
   AlexDataNode<int, int> node;
 

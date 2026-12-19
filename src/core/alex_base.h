@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <iostream>
 #include <limits>
@@ -24,7 +25,7 @@
 #include <vector>
 #ifdef _MSC_VER
 #include <intrin.h>
-#else
+#elif defined(__x86_64__) || defined(__i386__)
 #include <x86intrin.h>
 #endif
 #include <bitset>
@@ -179,7 +180,27 @@ inline uint64_t remove_rightmost_one(uint64_t value) {
 // Count the number of 1s in the binary representation.
 // e.g. count_ones(010100100) = 3
 inline int count_ones(uint64_t value) {
+#if defined(__x86_64__) || defined(_M_X64)
   return static_cast<int>(_mm_popcnt_u64(value));
+#else
+  return __builtin_popcountll(value);
+#endif
+}
+
+inline int count_leading_zeros(uint64_t value) {
+#if defined(__x86_64__) || defined(_M_X64)
+  return static_cast<int>(_lzcnt_u64(value));
+#else
+  return value == 0 ? 64 : __builtin_clzll(value);
+#endif
+}
+
+inline int count_trailing_zeros(uint64_t value) {
+#if defined(__x86_64__) || defined(_M_X64)
+  return static_cast<int>(_tzcnt_u64(value));
+#else
+  return value == 0 ? 64 : __builtin_ctzll(value);
+#endif
 }
 
 // Get the offset of a bit in a bitmap.
@@ -369,6 +390,7 @@ inline int log_2_round_down(int x) {
   return res;
 }
 
+#if defined(__x86_64__) || defined(_M_X64)
 // https://stackoverflow.com/questions/1666093/cpuid-implementations-in-c
 class CPUID {
   uint32_t regs[4];
@@ -394,4 +416,5 @@ class CPUID {
 inline bool cpu_supports_bmi() {
   return static_cast<bool>(CPUID(7, 0).EBX() & (1 << 3));
 }
+#endif
 }

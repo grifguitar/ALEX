@@ -68,9 +68,10 @@ template <class T, class P, class Alloc = std::allocator<std::pair<T, P>>>
 class AlexModelNode : public AlexNode<T, P> {
  public:
   typedef AlexModelNode<T, P, Alloc> self_type;
-  typedef typename Alloc::template rebind<self_type>::other alloc_type;
-  typedef typename Alloc::template rebind<AlexNode<T, P>*>::other
-      pointer_alloc_type;
+  using alloc_traits = std::allocator_traits<Alloc>;
+  using alloc_type = typename alloc_traits::template rebind_alloc<self_type>;
+  using pointer_alloc_type =
+      typename alloc_traits::template rebind_alloc<AlexNode<T, P>*>;
 
   const Alloc& allocator_;
 
@@ -294,11 +295,12 @@ class AlexDataNode : public AlexNode<T, P> {
  public:
   typedef std::pair<T, P> V;
   typedef AlexDataNode<T, P, Compare, Alloc, allow_duplicates> self_type;
-  typedef typename Alloc::template rebind<self_type>::other alloc_type;
-  typedef typename Alloc::template rebind<T>::other key_alloc_type;
-  typedef typename Alloc::template rebind<P>::other payload_alloc_type;
-  typedef typename Alloc::template rebind<V>::other value_alloc_type;
-  typedef typename Alloc::template rebind<uint64_t>::other bitmap_alloc_type;
+  using alloc_traits = std::allocator_traits<Alloc>;
+  using alloc_type = typename alloc_traits::template rebind_alloc<self_type>;
+  using key_alloc_type = typename alloc_traits::template rebind_alloc<T>;
+  using payload_alloc_type = typename alloc_traits::template rebind_alloc<P>;
+  using value_alloc_type = typename alloc_traits::template rebind_alloc<V>;
+  using bitmap_alloc_type = typename alloc_traits::template rebind_alloc<uint64_t>;
 
   const Compare& key_less_;
   const Alloc& allocator_;
@@ -547,20 +549,20 @@ class AlexDataNode : public AlexNode<T, P> {
       bitmap_data &= ~((1ULL << left_bit_pos) - 1);
       int right_bit_pos = right - (right_bitmap_idx << 6);
       bitmap_data &= ((1ULL << right_bit_pos) - 1);
-      num_keys += _mm_popcnt_u64(bitmap_data);
+      num_keys += count_ones(bitmap_data);
     } else {
       uint64_t left_bitmap_data = bitmap_[left_bitmap_idx];
       int bit_pos = left - (left_bitmap_idx << 6);
       left_bitmap_data &= ~((1ULL << bit_pos) - 1);
-      num_keys += _mm_popcnt_u64(left_bitmap_data);
+      num_keys += count_ones(left_bitmap_data);
       for (int i = left_bitmap_idx + 1; i < right_bitmap_idx; i++) {
-        num_keys += _mm_popcnt_u64(bitmap_[i]);
+        num_keys += count_ones(bitmap_[i]);
       }
       if (right_bitmap_idx != bitmap_size_) {
         uint64_t right_bitmap_data = bitmap_[right_bitmap_idx];
         bit_pos = right - (right_bitmap_idx << 6);
         right_bitmap_data &= ((1ULL << bit_pos) - 1);
-        num_keys += _mm_popcnt_u64(right_bitmap_data);
+        num_keys += count_ones(right_bitmap_data);
       }
     }
     return num_keys;
@@ -1938,7 +1940,7 @@ class AlexDataNode : public AlexNode<T, P> {
     int bit_pos = pos - (bitmap_pos << 6);
     if (bitmap_[bitmap_pos] == static_cast<uint64_t>(-1) ||
         (bitmap_pos == bitmap_size_ - 1 &&
-         _mm_popcnt_u64(bitmap_[bitmap_pos]) ==
+         count_ones(bitmap_[bitmap_pos]) ==
              data_capacity_ - ((bitmap_size_ - 1) << 6))) {
       // no gaps in this block of 64 positions, start searching in adjacent
       // blocks
@@ -1955,10 +1957,9 @@ class AlexDataNode : public AlexNode<T, P> {
         if (left_bitmap_data != static_cast<uint64_t>(-1) &&
             right_bitmap_data != static_cast<uint64_t>(-1)) {
           int left_gap_pos = ((bitmap_pos - bitmap_distance + 1) << 6) -
-                             static_cast<int>(_lzcnt_u64(~left_bitmap_data)) -
-                             1;
+                             count_leading_zeros(~left_bitmap_data) - 1;
           int right_gap_pos = ((bitmap_pos + bitmap_distance) << 6) +
-                              static_cast<int>(_tzcnt_u64(~right_bitmap_data));
+                              count_trailing_zeros(~right_bitmap_data);
           if (pos - left_gap_pos <= right_gap_pos - pos ||
               right_gap_pos >= data_capacity_) {
             return left_gap_pos;
@@ -1967,16 +1968,14 @@ class AlexDataNode : public AlexNode<T, P> {
           }
         } else if (left_bitmap_data != static_cast<uint64_t>(-1)) {
           int left_gap_pos = ((bitmap_pos - bitmap_distance + 1) << 6) -
-                             static_cast<int>(_lzcnt_u64(~left_bitmap_data)) -
-                             1;
+                             count_leading_zeros(~left_bitmap_data) - 1;
           // also need to check next block to the right
           if (bit_pos > 32 && bitmap_pos + bitmap_distance + 1 < bitmap_size_ &&
               bitmap_[bitmap_pos + bitmap_distance + 1] !=
                   static_cast<uint64_t>(-1)) {
             int right_gap_pos =
                 ((bitmap_pos + bitmap_distance + 1) << 6) +
-                static_cast<int>(
-                    _tzcnt_u64(~bitmap_[bitmap_pos + bitmap_distance + 1]));
+                count_trailing_zeros(~bitmap_[bitmap_pos + bitmap_distance + 1]);
             if (pos - left_gap_pos <= right_gap_pos - pos ||
                 right_gap_pos >= data_capacity_) {
               return left_gap_pos;
@@ -1988,7 +1987,7 @@ class AlexDataNode : public AlexNode<T, P> {
           }
         } else if (right_bitmap_data != static_cast<uint64_t>(-1)) {
           int right_gap_pos = ((bitmap_pos + bitmap_distance) << 6) +
-                              static_cast<int>(_tzcnt_u64(~right_bitmap_data));
+                              count_trailing_zeros(~right_bitmap_data);
           if (right_gap_pos < data_capacity_) {
             // also need to check next block to the left
             if (bit_pos < 32 && bitmap_pos - bitmap_distance > 0 &&
@@ -1996,8 +1995,7 @@ class AlexDataNode : public AlexNode<T, P> {
                     static_cast<uint64_t>(-1)) {
               int left_gap_pos =
                   ((bitmap_pos - bitmap_distance) << 6) -
-                  static_cast<int>(
-                      _lzcnt_u64(~bitmap_[bitmap_pos - bitmap_distance - 1])) -
+                  count_leading_zeros(~bitmap_[bitmap_pos - bitmap_distance - 1]) -
                   1;
               if (pos - left_gap_pos <= right_gap_pos - pos ||
                   right_gap_pos >= data_capacity_) {
@@ -2015,15 +2013,13 @@ class AlexDataNode : public AlexNode<T, P> {
       if (max_left_bitmap_offset > max_right_bitmap_offset) {
         for (int i = bitmap_pos - bitmap_distance; i >= left_bitmap_pos; i--) {
           if (bitmap_[i] != static_cast<uint64_t>(-1)) {
-            return ((i + 1) << 6) - static_cast<int>(_lzcnt_u64(~bitmap_[i])) -
-                   1;
+            return ((i + 1) << 6) - count_leading_zeros(~bitmap_[i]) - 1;
           }
         }
       } else {
         for (int i = bitmap_pos + bitmap_distance; i <= right_bitmap_pos; i++) {
           if (bitmap_[i] != static_cast<uint64_t>(-1)) {
-            int right_gap_pos =
-                (i << 6) + static_cast<int>(_tzcnt_u64(~bitmap_[i]));
+            int right_gap_pos = (i << 6) + count_trailing_zeros(~bitmap_[i]);
             if (right_gap_pos >= data_capacity_) {
               return -1;
             } else {
@@ -2046,12 +2042,11 @@ class AlexDataNode : public AlexNode<T, P> {
       uint64_t bitmap_right_gaps = ~(bitmap_data | ((1ULL << bit_pos) - 1));
       if (bitmap_right_gaps != 0) {
         closest_right_gap_distance =
-            static_cast<int>(_tzcnt_u64(bitmap_right_gaps)) - bit_pos;
+            count_trailing_zeros(bitmap_right_gaps) - bit_pos;
       } else if (bitmap_pos + 1 < bitmap_size_) {
         // look in the next block to the right
         closest_right_gap_distance =
-            64 + static_cast<int>(_tzcnt_u64(~bitmap_[bitmap_pos + 1])) -
-            bit_pos;
+            64 + count_trailing_zeros(~bitmap_[bitmap_pos + 1]) - bit_pos;
       }
       // Logically gaps to the left of pos, in the bitmap these are gaps to the
       // right of pos's bit
@@ -2060,12 +2055,11 @@ class AlexDataNode : public AlexNode<T, P> {
       uint64_t bitmap_left_gaps = (~bitmap_data) & ((1ULL << bit_pos) - 1);
       if (bitmap_left_gaps != 0) {
         closest_left_gap_distance =
-            bit_pos - (63 - static_cast<int>(_lzcnt_u64(bitmap_left_gaps)));
+            bit_pos - (63 - count_leading_zeros(bitmap_left_gaps));
       } else if (bitmap_pos > 0) {
         // look in the next block to the left
         closest_left_gap_distance =
-            bit_pos + static_cast<int>(_lzcnt_u64(~bitmap_[bitmap_pos - 1])) +
-            1;
+            bit_pos + count_leading_zeros(~bitmap_[bitmap_pos - 1]) + 1;
       }
 
       if (closest_right_gap_distance < closest_left_gap_distance &&
