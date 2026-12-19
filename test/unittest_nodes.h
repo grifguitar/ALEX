@@ -30,6 +30,17 @@ TEST_CASE("TestBitmapCounts") {
   }
 }
 
+TEST_CASE("TestExtractRightmostOne") {
+  CHECK_EQ(extract_rightmost_one(0), 0u);
+  CHECK_EQ(extract_rightmost_one(UINT64_MAX), 1u);
+  CHECK_EQ(extract_rightmost_one((uint64_t{1} << 63) | 0xf0), 0x10u);
+
+  for (int i = 0; i < 64; ++i) {
+    const uint64_t bit = uint64_t{1} << i;
+    CHECK_EQ(extract_rightmost_one(bit), bit);
+  }
+}
+
 TEST_CASE("TestBinarySearch") {
   AlexDataNode<int, int> node;
 

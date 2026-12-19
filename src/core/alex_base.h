@@ -168,7 +168,7 @@ struct AlexCompare {
 // Extract the rightmost 1 in the binary representation.
 // e.g. extract_rightmost_one(010100100) = 000000100
 inline uint64_t extract_rightmost_one(uint64_t value) {
-  return value & -static_cast<int64_t>(value);
+  return value & (uint64_t{0} - value);
 }
 
 // Remove the rightmost 1 in the binary representation.
