@@ -1181,12 +1181,13 @@ class Alex {
         } else if (experimental_params_.splitting_policy_method == 1) {
           // decide between no split (i.e., expand and retrain) or splitting in
           // 2
-          fanout_tree_depth = fanout_tree::find_best_fanout_existing_node<T, P>(
-              parent, bucketID, stats_.num_keys, used_fanout_tree_nodes, 2);
+          fanout_tree_depth = fanout_tree::find_best_fanout_existing_node(
+              parent, bucketID, leaf, stats_.num_keys, used_fanout_tree_nodes,
+              2);
         } else if (experimental_params_.splitting_policy_method == 2) {
           // use full fanout tree to decide fanout
-          fanout_tree_depth = fanout_tree::find_best_fanout_existing_node<T, P>(
-              parent, bucketID, stats_.num_keys, used_fanout_tree_nodes,
+          fanout_tree_depth = fanout_tree::find_best_fanout_existing_node(
+              parent, bucketID, leaf, stats_.num_keys, used_fanout_tree_nodes,
               derived_params_.max_fanout);
         }
         int best_fanout = 1 << fanout_tree_depth;

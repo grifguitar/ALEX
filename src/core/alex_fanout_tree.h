@@ -59,7 +59,7 @@ inline void collect_used_nodes(const std::vector<std::vector<FTNode>>& fanout_tr
 // upwards if doing so decreases the cost.
 // Returns the new best cost.
 // This is a helper function for finding the best fanout in a bottom-up fashion.
-template <class T, class P>
+template <class DataNode>
 static double merge_nodes_upwards(
     int start_level, double best_cost, int num_keys, int total_keys,
     std::vector<std::vector<FTNode>>& fanout_tree) {
@@ -74,8 +74,8 @@ static double merge_nodes_upwards(
           fanout_tree[level][2 * i + 1].use = false;
           fanout_tree[level - 1][i].use = true;
           at_least_one_merge = true;
-          best_cost -= kModelSizeWeight * sizeof(AlexDataNode<T, P>) *
-                       total_keys / num_keys;
+          best_cost -=
+              kModelSizeWeight * sizeof(DataNode) * total_keys / num_keys;
           continue;
         }
         int num_left_keys = fanout_tree[level][2 * i].num_keys;
@@ -85,8 +85,7 @@ static double merge_nodes_upwards(
             (fanout_tree[level][2 * i + 1].cost * num_right_keys /
              num_node_keys) -
             fanout_tree[level - 1][i].cost +
-            (kModelSizeWeight * sizeof(AlexDataNode<T, P>) * total_keys /
-             num_node_keys);
+            (kModelSizeWeight * sizeof(DataNode) * total_keys / num_node_keys);
         if (merging_cost_saving >= 0) {
           fanout_tree[level][2 * i].use = false;
           fanout_tree[level][2 * i + 1].use = false;
@@ -224,8 +223,8 @@ std::pair<int, double> find_best_fanout_bottom_up(
   }
 
   // Merge nodes to improve cost
-  best_cost = merge_nodes_upwards<T, P>(best_level, best_cost, num_keys,
-                                        total_keys, fanout_tree);
+  best_cost = merge_nodes_upwards<AlexDataNode<T, P>>(
+      best_level, best_cost, num_keys, total_keys, fanout_tree);
 
   collect_used_nodes(fanout_tree, best_level, used_fanout_tree_nodes);
   return std::make_pair(best_level, best_cost);
@@ -343,14 +342,13 @@ std::pair<int, double> find_best_fanout_top_down(
 // This mirrors the logic of finding the best fanout "bottom-up" when bulk
 // loading.
 // Returns the depth of the best fanout tree.
-template <class T, class P>
-int find_best_fanout_existing_node(const AlexModelNode<T, P>* parent,
-                                   int bucketID, int total_keys,
-                                   std::vector<FTNode>& used_fanout_tree_nodes,
-                                   int max_fanout) {
+template <class T, class P, class Alloc, class DataNode>
+int find_best_fanout_existing_node(
+    const AlexModelNode<T, P, Alloc>* parent, int bucketID, DataNode* node,
+    int total_keys, std::vector<FTNode>& used_fanout_tree_nodes,
+    int max_fanout) {
   // Repeatedly add levels to the fanout tree until the overall cost of each
   // level starts to increase
-  auto node = static_cast<AlexDataNode<T, P>*>(parent->children_[bucketID]);
   int num_keys = node->num_keys_;
   int best_level = 0;
   double best_cost = std::numeric_limits<double>::max();
@@ -395,7 +393,7 @@ int find_best_fanout_existing_node(const AlexModelNode<T, P>* parent,
       }
       int num_actual_keys = 0;
       LinearModel<T> model;
-      typename AlexDataNode<T, P>::const_iterator_type it(node, left_boundary);
+      typename DataNode::const_iterator_type it(node, left_boundary);
       LinearModelBuilder<T> builder(&model);
       for (int j = 0; it.cur_idx_ < right_boundary && !it.is_end(); it++, j++) {
         builder.add(it.key(), j);
@@ -405,11 +403,9 @@ int find_best_fanout_existing_node(const AlexModelNode<T, P>* parent,
 
       double empirical_insert_frac = node->frac_inserts();
       DataNodeStats stats;
-      double node_cost =
-          AlexDataNode<T, P>::compute_expected_cost_from_existing(
-              node, left_boundary, right_boundary,
-              AlexDataNode<T, P>::kInitDensity_, empirical_insert_frac, &model,
-              &stats);
+      double node_cost = DataNode::compute_expected_cost_from_existing(
+          node, left_boundary, right_boundary, DataNode::kInitDensity_,
+          empirical_insert_frac, &model, &stats);
 
       cost += node_cost * num_actual_keys / num_keys;
 
@@ -422,7 +418,7 @@ int find_best_fanout_existing_node(const AlexModelNode<T, P>* parent,
     double traversal_cost =
         kNodeLookupsWeight +
         (kModelSizeWeight * fanout *
-         (sizeof(AlexDataNode<T, P>) + sizeof(void*)) * total_keys / num_keys);
+         (sizeof(DataNode) + sizeof(void*)) * total_keys / num_keys);
     cost += traversal_cost;
     fanout_costs.push_back(cost);
     // stop after expanding fanout increases cost twice in a row
@@ -444,8 +440,8 @@ int find_best_fanout_existing_node(const AlexModelNode<T, P>* parent,
   }
 
   // Merge nodes to improve cost
-  merge_nodes_upwards<T, P>(best_level, best_cost, num_keys, total_keys,
-                            fanout_tree);
+  merge_nodes_upwards<DataNode>(best_level, best_cost, num_keys, total_keys,
+                                fanout_tree);
 
   collect_used_nodes(fanout_tree, best_level, used_fanout_tree_nodes);
   return best_level;

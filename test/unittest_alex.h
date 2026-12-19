@@ -470,6 +470,36 @@ TEST_CASE("TestRandomInserts") {
   }
 }
 
+template <bool allow_duplicates>
+void checkLeafSplit(int policy) {
+  using Entry = std::pair<uint64_t, uint64_t>;
+  Alex<uint64_t, uint64_t, AlexCompare, std::allocator<Entry>, allow_duplicates>
+      index;
+  index.experimental_params_.splitting_policy_method = policy;
+
+  // Вставки у левой границы вызывают разбиение листа.
+  const Entry entries[] = {{0, 0}, {1024, 1024}};
+  index.bulk_load(entries, 2);
+  for (uint64_t key = 1; key <= 4; ++key) {
+    CHECK(index.insert({key, key}).second);
+  }
+  CHECK_GT(index.get_stats().num_downward_splits, 0);
+  CHECK_EQ(index.size(), 6u);
+  for (uint64_t key = 0; key <= 4; ++key) {
+    CHECK_EQ(index.count(key), 1u);
+  }
+  CHECK_EQ(index.count(1024), 1u);
+  CHECK_EQ(index.insert({2, 20}).second, allow_duplicates);
+  CHECK_EQ(index.count(2), allow_duplicates ? 2u : 1u);
+}
+
+TEST_CASE("TestLeafSplitWithAndWithoutDuplicates") {
+  for (int policy : {1, 2}) {
+    checkLeafSplit<false>(policy);
+    checkLeafSplit<true>(policy);
+  }
+}
+
 TEST_CASE("TestInsertFromEmpty") {
   Alex<int, int> index;
 
